@@ -174,7 +174,7 @@ const forms = {
   },
   photos: {
     title: 'Compartí tus fotos',
-    intro: 'Sacá una foto o elegí fotos y videos cortos de tu galería (hasta 30 MB, unos 20 segundos). Se guardan en el álbum de Cami y Juan.',
+    intro: 'Sacá una foto o elegí fotos y videos de tu galería (videos de hasta 3 minutos). Se guardan en el álbum de Cami y Juan.',
     submit: 'Subir fotos',
     done: '¡Gracias! Ya se subieron.',
     fields: `
@@ -243,7 +243,9 @@ document.querySelectorAll('[data-action]').forEach(button => button.addEventList
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/3gpp', 'video/webm'];
-const MAX_FOTO = 10 * 1024 * 1024, MAX_VIDEO = 30 * 1024 * 1024;
+const MAX_FOTO = 10 * 1024 * 1024;
+const VIDEO_DIRECTO = 25 * 1024 * 1024;  // hasta acá el video viaja entero, como las fotos
+const MAX_VIDEO = 300 * 1024 * 1024;     // más grande: se sube en partes (video.php)
 const MAX_PHOTOS = 20;
 let selectedPhotos = [];
 const esVideo = f => VIDEO_TYPES.includes(f.type) || /\.(mp4|mov|3gp|webm)$/i.test(f.name);
@@ -253,7 +255,7 @@ function addPhotos(event) {
   const files = Array.from(event.target.files);
   event.target.value = '';
   const largo = files.find(f => esVideo(f) && f.size > MAX_VIDEO);
-  if (largo) { showError('Ese video es muy largo para subirlo acá (máximo 30 MB, unos 20 segundos). Mandáselo a los novios por WhatsApp 💛'); return; }
+  if (largo) { showError('Ese video es muy largo para subirlo acá (máximo 300 MB, unos 3 minutos). Mandáselo a los novios por WhatsApp 💛'); return; }
   const bad = files.find(f => !esVideo(f) && (!PHOTO_TYPES.includes(f.type) || f.size > MAX_FOTO));
   if (bad) { showError('Cada foto tiene que ser una imagen de hasta 10 MB.'); return; }
   if (selectedPhotos.length + files.length > MAX_PHOTOS) { showError(`Podés subir hasta ${MAX_PHOTOS} archivos por vez.`); return; }
@@ -276,6 +278,38 @@ dialog.addEventListener('click', event => { if (event.target === dialog) {
   if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
 }});
 
+// Videos largos: se mandan de a partes de 8 MB. Si una parte falla, pregunta a Drive
+// hasta dónde llegó y sigue desde ahí (hasta 4 intentos seguidos).
+async function subirVideoEnPartes(file, nombre, progreso) {
+  const ini = new FormData();
+  ini.append('accion', 'iniciar'); ini.append('nombre', nombre); ini.append('archivo', file.name);
+  ini.append('tipo', VIDEO_TYPES.includes(file.type) ? file.type : (/\.mov$/i.test(file.name) ? 'video/quicktime' : 'video/mp4'));
+  ini.append('tamano', String(file.size));
+  const { id, parte } = await post('video.php', ini);
+  let inicio = 0, fallas = 0;
+  progreso(0);
+  while (true) {
+    try {
+      const fd = new FormData();
+      fd.append('accion', 'parte'); fd.append('id', id); fd.append('inicio', String(inicio));
+      fd.append('parte', file.slice(inicio, inicio + parte), 'parte.bin');
+      const r = await post('video.php', fd);
+      if (r.done) { progreso(100); return; }
+      inicio = r.next; fallas = 0;
+    } catch (error) {
+      if (++fallas > 4) throw new Error('Se cortó la subida del video. Probá de nuevo con wifi o mandáselo a los novios por WhatsApp.');
+      await new Promise(res => setTimeout(res, 2000 * fallas));
+      try {
+        const fd = new FormData(); fd.append('accion', 'estado'); fd.append('id', id);
+        const r = await post('video.php', fd);
+        if (r.done) { progreso(100); return; }
+        inicio = r.next;
+      } catch {}
+    }
+    progreso(Math.min(99, Math.floor(inicio / file.size * 100)));
+  }
+}
+
 async function post(endpoint, body) {
   const response = await fetch(API + endpoint, { method: 'POST', body });
   const result = await response.json().catch(() => ({}));
@@ -297,7 +331,16 @@ $('#guest-form').addEventListener('submit', async event => {
       // Si se corta a mitad de camino, las que ya subieron se sacan de la lista y no se repiten.
       const total = selectedPhotos.length;
       while (selectedPhotos.length) {
-        $('#form-submit').textContent = `Subiendo ${total - selectedPhotos.length + 1} de ${total}…` + (esVideo(selectedPhotos[0]) ? ' (los videos tardan un poco)' : '');
+        const actual = total - selectedPhotos.length + 1;
+        $('#form-submit').textContent = `Subiendo ${actual} de ${total}…` + (esVideo(selectedPhotos[0]) ? ' (los videos tardan un poco)' : '');
+        if (esVideo(selectedPhotos[0]) && selectedPhotos[0].size > VIDEO_DIRECTO) {
+          await subirVideoEnPartes(selectedPhotos[0], data.get('nombre'), pct => {
+            $('#form-submit').textContent = `Subiendo video ${actual} de ${total}… ${pct}% · no cierres esta pantalla`;
+          });
+          selectedPhotos.shift();
+          $('#photo-preview').firstElementChild?.remove();
+          continue;
+        }
         const one = new FormData();
         one.append('nombre', data.get('nombre'));
         one.append('website', data.get('website') || '');
