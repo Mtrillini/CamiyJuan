@@ -6,7 +6,8 @@ const FOLDER_ID = '1UFIXWS8BP8uT1RmC0wbQW-q6f3qxisXl'; // carpeta Camiyjuan
 // 2) Una clave inventada, larga. La misma va en api/config.php como drive_secret.
 const SECRET = 'CAMBIAR_POR_TU_CLAVE'; // inventá una clave larga y anotala
 
-const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+const ALLOWED = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif',
+  'video/mp4', 'video/quicktime', 'video/3gpp', 'video/webm'];
 
 function doPost(e) {
   try {

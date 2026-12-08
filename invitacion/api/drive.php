@@ -20,7 +20,7 @@ function sendToDrive(string $path, string $name, string $mime, string $autor): ?
         CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_FOLLOWLOCATION => true, // Apps Script responde con una redirección
-        CURLOPT_TIMEOUT => 60,
+        CURLOPT_TIMEOUT => 170, // los videos tardan más en llegar a Drive
     ]);
     $body = curl_exec($ch);
     $status = curl_getinfo($ch, CURLINFO_HTTP_CODE);

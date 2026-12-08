@@ -4,10 +4,12 @@ require __DIR__ . '/db.php';
 require __DIR__ . '/drive.php';
 guard();
 
-// Recibe UNA foto por envío, la guarda en uploads/ (copia de respaldo)
+// Recibe UNA foto (o video corto) por envío, la guarda en uploads/ (copia de respaldo)
 // y la manda a la carpeta de Google Drive a través del Apps Script.
 const MAX_BYTES = 10 * 1024 * 1024;
-const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/heic' => 'heic', 'image/heif' => 'heif'];
+const MAX_VIDEO = 30 * 1024 * 1024; // el Apps Script recibe hasta ~50 MB y el archivo viaja en base64 (+33%)
+const TYPES = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/webp' => 'webp', 'image/heic' => 'heic', 'image/heif' => 'heif',
+    'video/mp4' => 'mp4', 'video/quicktime' => 'mov', 'video/3gpp' => '3gp', 'video/webm' => 'webm'];
 
 // Se habilita el día anterior al evento (hora Argentina).
 if (new DateTimeImmutable('now', new DateTimeZone('America/Argentina/Buenos_Aires')) < new DateTimeImmutable('2026-12-07 00:00', new DateTimeZone('America/Argentina/Buenos_Aires'))) {
@@ -25,8 +27,12 @@ $size = (int)$file['size'];
 $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmp);
 // Validamos el contenido real del archivo, no la extensión que manda el navegador.
 // HEIC/HEIF (iPhone) no lo lee getimagesize, así que alcanza con el tipo detectado.
-$isImage = isset(TYPES[$mime]) && (str_starts_with($mime, 'image/hei') || @getimagesize($tmp) !== false);
-if ($size > MAX_BYTES || !$isImage) {
+$isVideo = isset(TYPES[$mime]) && str_starts_with($mime, 'video/');
+$isImage = !$isVideo && isset(TYPES[$mime]) && (str_starts_with($mime, 'image/hei') || @getimagesize($tmp) !== false);
+if ($isVideo && $size > MAX_VIDEO) {
+    respond(422, ['ok' => false, 'error' => 'El video es muy largo (máximo 30 MB, unos 20 segundos). Mandáselo a los novios por WhatsApp.']);
+}
+if (!$isVideo && ($size > MAX_BYTES || !$isImage)) {
     respond(422, ['ok' => false, 'error' => 'La foto tiene que ser una imagen de hasta 10 MB.']);
 }
 

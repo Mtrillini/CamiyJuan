@@ -174,14 +174,14 @@ const forms = {
   },
   photos: {
     title: 'Compartí tus fotos',
-    intro: 'Sacá una foto o elegí varias de tu galería. Se guardan en el álbum de Cami y Juan.',
+    intro: 'Sacá una foto o elegí fotos y videos cortos de tu galería (hasta 30 MB, unos 20 segundos). Se guardan en el álbum de Cami y Juan.',
     submit: 'Subir fotos',
-    done: '¡Gracias! Tus fotos se subieron.',
+    done: '¡Gracias! Ya se subieron.',
     fields: `
       <label>Tu nombre<input name="nombre" autocomplete="name" maxlength="100" required></label>
       <div class="photo-pickers">
-        <label class="photo-pick"><svg><use href="#camera"/></svg>Sacar foto<input type="file" id="camera-input" accept="image/*" capture="environment"></label>
-        <label class="photo-pick"><svg><use href="#image"/></svg>Elegir de la galería<input type="file" id="gallery-input" accept="image/*" multiple></label>
+        <label class="photo-pick"><svg><use href="#camera"/></svg>Sacar foto<input type="file" id="camera-input" accept="image/*,video/*" capture="environment"></label>
+        <label class="photo-pick"><svg><use href="#image"/></svg>Elegir de la galería<input type="file" id="gallery-input" accept="image/*,video/*" multiple></label>
       </div>
       <div id="photo-preview"></div>`
   }
@@ -242,25 +242,32 @@ document.querySelectorAll('[data-action]').forEach(button => button.addEventList
 }));
 
 const PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
+const VIDEO_TYPES = ['video/mp4', 'video/quicktime', 'video/3gpp', 'video/webm'];
+const MAX_FOTO = 10 * 1024 * 1024, MAX_VIDEO = 30 * 1024 * 1024;
 const MAX_PHOTOS = 20;
 let selectedPhotos = [];
+const esVideo = f => VIDEO_TYPES.includes(f.type) || /\.(mp4|mov|3gp|webm)$/i.test(f.name);
 
-// Suma fotos de la cámara o la galería a la selección y muestra la vista previa.
+// Suma fotos y videos de la cámara o la galería a la selección y muestra la vista previa.
 function addPhotos(event) {
   const files = Array.from(event.target.files);
   event.target.value = '';
-  const bad = files.find(f => !PHOTO_TYPES.includes(f.type) || f.size > 10 * 1024 * 1024);
+  const largo = files.find(f => esVideo(f) && f.size > MAX_VIDEO);
+  if (largo) { showError('Ese video es muy largo para subirlo acá (máximo 30 MB, unos 20 segundos). Mandáselo a los novios por WhatsApp 💛'); return; }
+  const bad = files.find(f => !esVideo(f) && (!PHOTO_TYPES.includes(f.type) || f.size > MAX_FOTO));
   if (bad) { showError('Cada foto tiene que ser una imagen de hasta 10 MB.'); return; }
-  if (selectedPhotos.length + files.length > MAX_PHOTOS) { showError(`Podés subir hasta ${MAX_PHOTOS} fotos por vez.`); return; }
+  if (selectedPhotos.length + files.length > MAX_PHOTOS) { showError(`Podés subir hasta ${MAX_PHOTOS} archivos por vez.`); return; }
   showError('');
   files.forEach(file => {
     selectedPhotos.push(file);
-    const image = document.createElement('img');
     const url = URL.createObjectURL(file); photoUrls.push(url);
-    image.src = url; image.alt = '';
-    $('#photo-preview').append(image);
+    let el;
+    if (esVideo(file)) { el = document.createElement('video'); el.src = url + '#t=0.1'; el.muted = true; el.playsInline = true; el.preload = 'metadata'; }
+    else { el = document.createElement('img'); el.src = url; el.alt = ''; }
+    $('#photo-preview').append(el);
   });
-  $('#form-submit').textContent = `Subir ${selectedPhotos.length} foto${selectedPhotos.length === 1 ? '' : 's'}`;
+  const n = selectedPhotos.length;
+  $('#form-submit').textContent = `Subir ${n} archivo${n === 1 ? '' : 's'}`;
 }
 
 $('.close-dialog').addEventListener('click', () => dialog.close());
@@ -282,7 +289,7 @@ $('#guest-form').addEventListener('submit', async event => {
   if (!formEl.checkValidity()) { formEl.reportValidity(); return; }
   const data = new FormData(formEl);
   data.append('tipo', currentAction);
-  if (currentAction === 'photos' && !selectedPhotos.length) { showError('Sacá o elegí al menos una foto.'); return; }
+  if (currentAction === 'photos' && !selectedPhotos.length) { showError('Sacá o elegí al menos una foto o video.'); return; }
   $('#form-submit').disabled = true; showError('');
   try {
     if (currentAction === 'photos') {
@@ -290,7 +297,7 @@ $('#guest-form').addEventListener('submit', async event => {
       // Si se corta a mitad de camino, las que ya subieron se sacan de la lista y no se repiten.
       const total = selectedPhotos.length;
       while (selectedPhotos.length) {
-        $('#form-submit').textContent = `Subiendo ${total - selectedPhotos.length + 1} de ${total}…`;
+        $('#form-submit').textContent = `Subiendo ${total - selectedPhotos.length + 1} de ${total}…` + (esVideo(selectedPhotos[0]) ? ' (los videos tardan un poco)' : '');
         const one = new FormData();
         one.append('nombre', data.get('nombre'));
         one.append('website', data.get('website') || '');
