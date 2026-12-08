@@ -19,5 +19,5 @@ Si cambiás el código del script, hay que hacer **Implementar → Gestionar imp
 
 ## Videos largos (subida en partes)
 Los videos de más de 25 MB se suben en partes de 8 MB (`api/video.php` → Apps Script → Drive).
-Después de actualizar `Code.gs`, ejecutá una vez la función **autorizar** desde el editor
+Después de actualizar `Code.gs`, ejecutá una vez **autorizar** y después **probarVideoLargo** desde el editor
 (da permiso para "conectarse a un servicio externo") y publicá una **Nueva versión**.

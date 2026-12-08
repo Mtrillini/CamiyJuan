@@ -112,6 +112,19 @@ function autorizar() {
   DriveApp.getFolderById(FOLDER_ID).getName();
 }
 
+// Prueba la subida en partes sin celular: elegí "probarVideoLargo" y tocá Ejecutar.
+// En el registro tiene que decir "OK" y aparece "prueba-partes.bin" en la carpeta (después borralo).
+function probarVideoLargo() {
+  const datos = Utilities.newBlob('x'.repeat(700 * 1024)).getBytes(); // 700 KB
+  const ini = iniciarVideo({ mimeType: 'video/mp4', size: datos.length, name: 'prueba-partes.bin', author: 'prueba' });
+  if (!ini.ok) throw new Error(ini.error);
+  const corte = 512 * 1024; // las partes tienen que ser múltiplos de 256 KB (menos la última)
+  const r1 = parteVideo({ url: ini.url, start: 0, total: datos.length, data: Utilities.base64Encode(datos.slice(0, corte)) });
+  const r2 = parteVideo({ url: ini.url, start: corte, total: datos.length, data: Utilities.base64Encode(datos.slice(corte)) });
+  console.log(JSON.stringify(r1), JSON.stringify(r2));
+  console.log(r1.ok && r1.next === corte && r2.done ? 'OK: la subida en partes funciona' : 'FALLÓ: mandame una captura de este registro');
+}
+
 // Para probar: elegí "probar" arriba y tocá Ejecutar. Tiene que aparecer
 // un archivo "prueba-invitacion.txt" en la carpeta Camiyjuan (después lo podés borrar).
 function probar() {
